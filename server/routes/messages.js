@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import { createSystemMessage, db, getChatMember, isChatAdmin, now, safeSettings } from '../db.js';
+import { createSystemMessage, db, getChatMember, isChatAdmin, now, publicUser, safeSettings } from '../db.js';
 import { aiAnswer } from '../ai.js';
 import { requireAuth } from '../auth.js';
 import { normalizeText, toIntId, ValidationError } from '../validation.js';
 import { serializeMessage } from '../serializers.js';
 import { CHANNEL_PAID_REACTIONS, FREE_REACTIONS } from '../catalog.js';
 import { chargeDiamonds, refundDiamonds } from '../economy.js';
-import { sendToChat } from '../realtime.js';
+import { sendToChat, sendToUser } from '../realtime.js';
 import { logAction } from '../audit.js';
 
 export const messagesRouter = Router();
@@ -45,6 +45,9 @@ messagesRouter.post('/chats/:id/messages', (req, res, next) => {
     if (chat.type === 'channel' && !isChatAdmin(member, req.user)) {
       throw new ValidationError('Писать в канал могут только администраторы', 403);
     }
+    if (chat.type === 'channel' && db.prepare('SELECT 1 FROM channel_bans WHERE chat_id = ? AND user_id = ?').get(chatId, req.user.id)) {
+      throw new ValidationError('Вы заблокированы в этом канале', 403);
+    }
 
     const text = normalizeText(req.body.text ?? '');
     const attachmentUrl = req.body.attachment_url ? String(req.body.attachment_url).slice(0, 300) : null;
@@ -67,7 +70,7 @@ messagesRouter.post('/chats/:id/messages', (req, res, next) => {
     }
 
     // Голосовые сообщения: получатель может запретить их отправку себе
-    if (finalMime && /^audio\//i.test(finalMime) && chat.type === 'direct') {
+    if (attachmentMime && /^audio\//i.test(attachmentMime) && chat.type === 'direct') {
       const otherId = db.prepare('SELECT user_id FROM chat_members WHERE chat_id = ? AND user_id != ?').get(chatId, req.user.id)?.user_id;
       if (otherId) {
         const other = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(otherId);
@@ -149,7 +152,7 @@ messagesRouter.patch('/messages/:id', (req, res, next) => {
     const id = toIntId(req.params.id, 'id сообщения');
     const row = db.prepare('SELECT * FROM messages WHERE id = ? AND deleted_at IS NULL').get(id);
     if (!row) throw new ValidationError('Сообщение не найдено', 404);
-    if (row.sender_id !== req.user.id && !req.user.is_owner) throw new ValidationError('Редактировать можно только свои сообщения', 403);
+    if (row.sender_id !== req.user.id) throw new ValidationError('Редактировать можно только свои сообщения', 403);
     const text = normalizeText(req.body.text ?? '');
     if (!text.trim() && !row.attachment_url) throw new ValidationError('Сообщение не может быть пустым');
     const ts = now();
@@ -189,7 +192,7 @@ messagesRouter.post('/messages/:id/react', (req, res, next) => {
     const row = db.prepare('SELECT * FROM messages WHERE id = ? AND deleted_at IS NULL').get(id);
     if (!row) throw new ValidationError('Сообщение не найдено', 404);
     mustBeMember(row.chat_id, req.user);
-    const chat = db.prepare('SELECT type FROM chats WHERE id = ?').get(row.chat_id);
+    const chat = db.prepare('SELECT type, owner_id FROM chats WHERE id = ?').get(row.chat_id);
     const emoji = String(req.body.emoji || '').trim().slice(0, 8);
     const paid = chat.type === 'channel'
       ? CHANNEL_PAID_REACTIONS.find((r) => r.emoji === emoji)
@@ -201,11 +204,24 @@ messagesRouter.post('/messages/:id/react', (req, res, next) => {
     const existing = db.prepare('SELECT * FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?')
       .get(id, req.user.id, emoji);
     if (existing) {
+      if (existing.cost > 0) throw new ValidationError('Реакцию за алмазы нельзя отменить — алмаз остаётся на сообщении навсегда');
       db.prepare('DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?')
         .run(id, req.user.id, emoji);
       refundDiamonds(req.user, existing.cost);
     } else {
-      if (cost > 0) chargeDiamonds(req.user, cost);
+      if (cost > 0) {
+        chargeDiamonds(req.user, cost);
+        // Алмаз передаётся владельцу канала и остаётся на сообщении навсегда
+        if (chat.owner_id) {
+          db.prepare('UPDATE users SET diamonds = diamonds + ? WHERE id = ?').run(cost, chat.owner_id);
+          const owner = db.prepare('SELECT * FROM users WHERE id = ?').get(chat.owner_id);
+          if (owner) sendToUser(owner.id, { type: 'user:updated', user: publicUser(owner, false, owner) });
+          logAction(req.user, 'reaction:diamond', {
+            req, target_type: 'message', target_id: id,
+            details: { emoji, cost, channel_owner_id: chat.owner_id, chat_id: row.chat_id },
+          });
+        }
+      }
       db.prepare('INSERT INTO message_reactions (message_id, user_id, emoji, cost, created_at) VALUES (?, ?, ?, ?, ?)')
         .run(id, req.user.id, emoji, cost, now());
     }

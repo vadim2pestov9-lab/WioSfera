@@ -10,14 +10,14 @@
   <meta property="og:title" content="WioSfera ❄️ — свой мессенджер для России" />
   <meta property="og:description" content="Чаты, каналы, истории, подарки, новости-слайды и ИИ-помощник с погодой." />
   <meta property="og:type" content="website" />
-  <link rel="canonical" href="https://wiosfera.ru/" />
+  <link rel="canonical" href="https://wiosfera.onrender.com/" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%2337b7f3'/%3E%3Cstop offset='1' stop-color='%23229ed9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Cpath d='M15 31.5 49 17 42 48 31.5 38.5 26 44l-1-9.5z' fill='white'/%3E%3Cpath d='M31.5 38.5 49 17 26 34.5z' fill='%23d9f2ff'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <canvas id="snow-layer" aria-hidden="true"></canvas>
 
-  <!-- Экран входа / регистрации (только телефон + пароль) -->
+  <!-- Экран входа / регистрации -->
   <div id="auth-screen" class="auth-screen">
     <div class="auth-bg-orbs"><span></span><span></span><span></span></div>
     <div class="auth-snow-deco" aria-hidden="true">❄ ✦ ❄ ✧ ❄ ✦ ❄</div>
@@ -27,109 +27,110 @@
           <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 31.5 50 16 42.5 48 31 38 25 44l-1.2-10.2z" fill="#fff"/><path d="M31 38 50 16 24 33.5z" fill="#d7f1ff"/></svg>
         </div>
         <h1>WioSfera <span class="snow-badge">❄️</span></h1>
-        <p>Новогоднее издание · свой мессенджер<br />для России: чаты, каналы, новости и ИИ</p>
+        <p data-i18n="authSub">Мессенджер для России: чаты, каналы, истории, подарки и новости</p>
       </div>
 
       <div class="auth-tabs">
-        <button class="auth-tab active" data-auth-tab="login">Войти</button>
-        <button class="auth-tab" data-auth-tab="register">Создать аккаунт</button>
+        <button class="auth-tab active" data-auth-tab="login" data-i18n="login">Войти</button>
+        <button class="auth-tab" data-auth-tab="register" data-i18n="register">Создать аккаунт</button>
       </div>
 
       <form id="auth-form" class="auth-form" autocomplete="on">
         <label class="field">
-          <span>Номер телефона <em>только Россия</em></span>
+          <span data-i18n="phoneLabel">Номер телефона <em>только Россия</em></span>
           <div class="input-prefix"><span>🇷🇺 +7</span><input id="auth-phone" type="tel" placeholder="(916) 123-45-67" autocomplete="tel" required /></div>
         </label>
         <label class="field">
-          <span>Пароль</span>
+          <span data-i18n="password">Пароль</span>
           <input id="auth-password" type="password" placeholder="Минимум 6 символов" autocomplete="current-password" required />
         </label>
         <div id="auth-register-fields" class="hidden">
+          <label class="field"><span data-i18n="nickname">Имя / никнейм <em>любой язык</em></span>
+            <input id="reg-nickname" type="text" placeholder="Например, Алиса ✨" maxlength="64" /></label>
+          <div class="two-fields">
+            <label class="field"><span data-i18n="firstName">Имя</span><input id="reg-first" maxlength="64" placeholder="Алиса" /></label>
+            <label class="field"><span data-i18n="lastName">Фамилия</span><input id="reg-last" maxlength="64" placeholder="Иванова" /></label>
+          </div>
+          <label class="field"><span data-i18n="birthday">Дата рождения</span><input id="reg-birthday" type="date" /></label>
           <label class="field">
-            <span>Имя / никнейм <em>можно на любом языке</em></span>
-            <input id="reg-nickname" type="text" placeholder="Например, Алиса ✨" maxlength="64" />
-          </label>
-          <label class="field">
-            <span>Регион <em>определится по номеру, можно выбрать</em></span>
+            <span data-i18n="region">Регион <em>по номеру, можно выбрать</em></span>
             <select id="reg-region"><option value="">Определить по номеру телефона</option></select>
           </label>
           <label class="field">
-            <span>@username <em>необязательно, можно позже</em></span>
+            <span data-i18n="username">@username <em>необязательно</em></span>
             <div class="input-prefix"><span>@</span><input id="reg-username" type="text" placeholder="alice_chat" autocapitalize="off" spellcheck="false" /></div>
-            <small class="hint">От 5 символов, только латиница, цифры и «_». Один @username — одному человеку.</small>
+            <small class="hint" data-i18n="usernameHint">От 5 символов, только латиница, цифры и «_». Один @username — одному человеку или каналу.</small>
           </label>
         </div>
         <div id="auth-error" class="form-error hidden"></div>
-        <button id="auth-submit" class="btn btn-primary btn-block" type="submit">Войти</button>
-        <button type="button" id="btn-forgot" class="link-btn">Забыли пароль? Восстановить по почте</button>
+        <button id="auth-submit" class="btn btn-primary btn-block" type="submit" data-i18n="login">Войти</button>
+        <button type="button" id="btn-forgot" class="link-btn" data-i18n="forgot">Забыли пароль? Восстановить по почте</button>
       </form>
       <div id="lan-hint" class="lan-hint hidden"></div>
-      <div class="auth-footer">Регистрация по номеру телефона · каждому аккаунту присваивается ID с 1</div>
+      <div class="auth-footer" data-i18n="authFooter">Регистрация по номеру телефона · ID аккаунтов с 1</div>
     </div>
   </div>
 
-  <!-- Основное приложение: новости-телефон | чаты | настройки -->
-  <div id="app" class="app hidden">
+  <!-- Основное приложение: 4 полноэкранные вкладки -->
+  <div id="app" class="app hidden" data-view="chats">
     <div id="owner-banner" class="owner-banner hidden"></div>
-    <!-- ЛЕВАЯ КОЛОНКА: Новости-слайды в телефоне -->
-    <aside class="news-col" id="news-col">
-      <div class="news-col-head">
-        <div class="brand brand-small">
-          <div class="logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 31.5 50 16 42.5 48 31 38 25 44l-1.2-10.2z" fill="#fff"/><path d="M31 38 50 16 24 33.5z" fill="#d7f1ff"/></svg></div>
-          <span>WioSfera</span>
-        </div>
-        <button id="btn-news-add" class="icon-btn hidden" title="Опубликовать слайд">＋</button>
-      </div>
 
+    <!-- ВКЛАДКА: НОВОСТИ -->
+    <section id="view-news" class="view">
+      <div class="view-head">
+        <div class="brand brand-small"><div class="logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 31.5 50 16 42.5 48 31 38 25 44l-1.2-10.2z" fill="#fff"/><path d="M31 38 50 16 24 33.5z" fill="#d7f1ff"/></svg></div><span>WioSfera</span></div>
+        <button id="btn-news-add" class="btn btn-primary btn-sm hidden" data-i18n="addSlide">＋ Новость</button>
+      </div>
       <div class="stories-strip" id="stories-strip">
-        <button class="story-add" id="btn-story-add" title="Создать историю">
-          <span>＋</span><small>История</small>
-        </button>
+        <button class="story-add" id="btn-story-add"><span>＋</span><small data-i18n="story">История</small></button>
         <div class="stories-scroll" id="stories-scroll"></div>
       </div>
-
-      <div class="phone-frame" id="phone-frame">
-        <div class="phone-island"></div>
-        <div class="phone-status"><span>Новости WioSfera</span><span id="phone-clock">❄️</span></div>
-        <div id="slide-progress" class="slide-progress"></div>
-        <div id="slide-stage" class="slide-stage"></div>
-        <div class="slide-nav">
-          <button id="slide-prev" class="slide-nav-btn" title="Предыдущий">‹</button>
-          <span id="slide-counter"></span>
-          <button id="slide-next" class="slide-nav-btn" title="Следующий">›</button>
+      <div class="news-stage-wrap">
+        <div class="phone-frame" id="phone-frame">
+          <div class="phone-island"></div>
+          <div class="phone-status"><span data-i18n="newsTitle">Новости WioSfera</span><span id="phone-clock">❄️</span></div>
+          <div id="slide-progress" class="slide-progress"></div>
+          <div id="slide-stage" class="slide-stage"></div>
+          <div class="slide-nav">
+            <button id="slide-prev" class="slide-nav-btn" title="Назад">‹</button>
+            <span id="slide-counter"></span>
+            <button id="slide-next" class="slide-nav-btn" title="Вперёд">›</button>
+          </div>
+          <div class="phone-home"></div>
         </div>
-        <div class="phone-home"></div>
       </div>
-      <div class="news-foot" id="news-foot">Новости публикует только создатель</div>
-    </aside>
+    </section>
 
-    <!-- ЦЕНТР: только чаты и общение -->
-    <main class="center" id="center">
+    <!-- ВКЛАДКА: ЧАТЫ -->
+    <section id="view-chats" class="view">
       <div class="chat-list-col" id="chat-list-col">
         <div class="center-top">
-          <button id="btn-mobile-news" class="icon-btn mobile-only" title="Новости">📰</button>
-          <div class="center-title">Чаты <span id="total-unread" class="unread-total hidden"></span></div>
+          <div class="center-title"><span data-i18n="chats">Чаты</span> <span id="total-unread" class="unread-total hidden"></span></div>
+          <button id="btn-create-channel" class="btn btn-ghost btn-sm" title="Создать канал (до 3)">＋ <span data-i18n="channel">Канал</span></button>
           <button id="btn-new-chat" class="icon-btn" title="Новый чат">＋</button>
         </div>
         <div class="sidebar-search">
           <span class="search-icon">⌕</span>
-          <input id="search-chats" type="search" placeholder="Поиск по чатам" />
+          <input id="search-chats" type="search" placeholder="ID, @username, имя или канал" autocomplete="off" />
+          <button id="clear-global-search" class="search-clear hidden">✕</button>
         </div>
+        <div id="global-search-results" class="global-search-results hidden"></div>
         <div class="chat-filters">
-          <button class="filter-chip active" data-filter="all">Все</button>
-          <button class="filter-chip" data-filter="favorites">⭐ Избранное</button>
-          <button class="filter-chip" data-filter="unread">Непрочитанные</button>
+          <button class="filter-chip active" data-filter="all" data-i18n="all">Все</button>
+          <button class="filter-chip" data-filter="favorites">⭐ <span data-i18n="favorites">Избранное</span></button>
+          <button class="filter-chip" data-filter="unread" data-i18n="unread">Непрочитанные</button>
         </div>
-        <div class="connection-bar" id="connection-bar"><span class="dot"></span><span id="connection-text">Подключено</span></div>
+        <div class="connection-bar" id="connection-bar"><span class="dot"></span><span id="connection-text" data-i18n="connected">Подключено</span></div>
         <div id="chat-list" class="chat-list"></div>
         <button id="sidebar-me" class="me-card"></button>
+        <button id="chat-fab" class="chat-fab hidden" title="Новый чат или канал">＋</button>
       </div>
 
       <div id="empty-state" class="empty-state">
         <div class="empty-orb"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 31.5 50 16 42.5 48 31 38 25 44l-1.2-10.2z" fill="#fff"/><path d="M31 38 50 16 24 33.5z" fill="#d7f1ff"/></svg></div>
-        <h2>С Новым годом, WioSfera! ❄️</h2>
-        <p>Выберите чат слева, откройте ИИ-поддержку с погодой или создайте новый диалог, группу или канал.</p>
-        <button id="empty-create" class="btn btn-primary">Создать чат</button>
+        <h2>WioSfera ❄️</h2>
+        <p data-i18n="emptyHint">Выберите чат, создайте канал или найдите человека по ID, @username или имени.</p>
+        <button id="empty-create" class="btn btn-primary" data-i18n="newChat">Новый чат</button>
       </div>
 
       <section id="chat-view" class="chat-view hidden">
@@ -137,8 +138,10 @@
           <button id="btn-back" class="icon-btn mobile-only" title="Назад">←</button>
           <div id="chat-header-avatar" class="avatar"></div>
           <div class="chat-header-info" id="chat-header-info"></div>
+          <button id="btn-call" class="icon-btn" title="Позвонить">📞</button>
           <button id="btn-star-chat" class="icon-btn" title="В избранное">☆</button>
           <button id="btn-info" class="icon-btn" title="Информация о чате">ⓘ</button>
+          <button id="btn-chat-menu" class="icon-btn" title="Ещё">⋮</button>
         </header>
         <div id="pinned-bar" class="pinned-bar hidden"></div>
         <div id="messages" class="messages"></div>
@@ -146,43 +149,45 @@
         <form id="composer" class="composer">
           <div id="pending-attachment" class="pending-attachment hidden"></div>
           <div class="composer-row">
-            <button type="button" id="btn-attach" class="icon-btn" title="Отправить фото, музыку, видео или файл (до 50 МБ)">📎</button>
+            <button type="button" id="btn-attach" class="icon-btn" title="Фото, музыка, видео, файл">📎</button>
             <input type="file" id="file-input" class="hidden" multiple />
-            <div class="composer-input-wrap"><textarea id="message-input" rows="1" placeholder="Написать сообщение..." maxlength="4096"></textarea></div>
+            <div class="composer-input-wrap"><textarea id="message-input" rows="1" placeholder="Сообщение" maxlength="4096"></textarea></div>
+            <button type="button" id="btn-composer-gift" class="icon-btn" title="Отправить подарок">🎁</button>
             <button type="button" id="btn-emoji" class="icon-btn" title="Эмодзи">☺</button>
-            <button type="submit" id="btn-send" class="send-btn" title="Отправить">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 21 12 3 4l3.2 6.4L15 12l-8.8 1.6z" fill="currentColor"/></svg>
-            </button>
+            <button type="button" id="btn-voice" class="icon-btn" title="Голосовое сообщение">🎙</button>
+            <button type="submit" id="btn-send" class="send-btn" title="Отправить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 21 12 3 4l3.2 6.4L15 12l-8.8 1.6z" fill="currentColor"/></svg></button>
           </div>
           <div id="composer-note" class="composer-note hidden"></div>
         </form>
       </section>
-    </main>
+    </section>
 
-    <!-- ПРАВАЯ КОЛОНКА: настройки / поиск / избранное -->
-    <aside class="right-col" id="right-col">
-      <div class="right-tabs">
-        <button class="right-tab active" data-right="settings">⚙ Настройки</button>
-        <button class="right-tab" data-right="search">🔍 Поиск</button>
-        <button class="right-tab" data-right="favorites">⭐ Избранное</button>
-        <button class="right-tab" data-right="gifts">💎 Подарки</button>
-        <button class="right-tab hidden" data-right="admin" id="tab-admin">👑 Админ</button>
+    <!-- ВКЛАДКА: НАСТРОЙКИ -->
+    <section id="view-settings" class="view">
+      <div class="view-head"><h2 data-i18n="settings">⚙ Настройки</h2></div>
+      <div class="view-scroll" id="settings-body"></div>
+    </section>
+
+    <!-- ВКЛАДКА: ПРОФИЛЬ (свой или чужой) -->
+    <section id="view-profile" class="view">
+      <div class="view-head">
+        <button id="profile-back" class="icon-btn hidden" title="Назад">←</button>
+        <h2 data-i18n="profile">👤 Профиль</h2>
       </div>
-      <div class="right-body" id="right-body"></div>
-    </aside>
+      <div class="view-scroll" id="profile-body"></div>
+    </section>
 
-    <!-- Мобильная навигация -->
-    <nav class="mobile-nav">
-      <button data-mobile="news">📰<span>Новости</span></button>
-      <button data-mobile="chats">💬<span>Чаты</span></button>
-      <button data-mobile="search">🔍<span>Поиск</span></button>
-      <button data-mobile="settings">⚙<span>Настройки</span></button>
+    <!-- Нижняя навигация: 4 вкладки -->
+    <nav class="bottom-nav">
+      <button data-view-btn="news">📰<span data-i18n="newsNav">Новости</span></button>
+      <button data-view-btn="chats" class="active">💬<span data-i18n="chatsNav">Чаты</span></button>
+      <button data-view-btn="settings">⚙<span data-i18n="settingsNav">Настройки</span></button>
+      <button data-view-btn="profile">👤<span data-i18n="profileNav">Профиль</span></button>
     </nav>
   </div>
 
-  <!-- Информация о чате (выдвижная панель поверх правой колонки) -->
   <aside id="info-panel" class="info-panel hidden"></aside>
-
+  <div id="call-overlay" class="call-overlay hidden"></div>
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root"></div>
 

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db, ensureMandatoryChats, now, publicUser } from '../db.js';
+import { db, ensureMandatoryChats, now, publicUser, usernameTakenGlobal } from '../db.js';
 import { authRateLimit, createSession, deleteSession, hashPassword, requireAuth, revokeUserSessions, sessionPayload, verifyPassword } from '../auth.js';
 import { normalizeNickname, normalizeUsername, validatePassword, ValidationError } from '../validation.js';
 import { formatPhone, normalizePhone, regionFromPhone, regionByName } from '../regions.js';
@@ -28,8 +28,8 @@ authRouter.post('/register', authRateLimit(), (req, res, next) => {
     if (db.prepare('SELECT 1 FROM users WHERE phone = ?').get(phone)) {
       throw new ValidationError('Этот номер уже зарегистрирован. Попробуйте войти.', 409);
     }
-    if (username && db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
-      throw new ValidationError(`@${username} уже занят — выберите другой`, 409);
+    if (username && usernameTakenGlobal(username)) {
+      throw new ValidationError(`@${username} уже занят профилем или каналом`, 409);
     }
 
     // Регион определяется по коду оператора при создании аккаунта, но может быть выбран вручную
@@ -47,11 +47,21 @@ authRouter.post('/register', authRateLimit(), (req, res, next) => {
     const isCreator = !hasCreator || (creatorPhone && phone === creatorPhone) ? 1 : 0;
 
     const ts = now();
+    const firstName = String(req.body.first_name || '').trim().slice(0, 64);
+    const lastName = String(req.body.last_name || '').trim().slice(0, 64);
+    const birthdayRaw = String(req.body.birthday || '').trim();
+    let birthday = null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(birthdayRaw)) {
+      const [by, bm, bd] = birthdayRaw.split('-').map(Number);
+      const dt = new Date(by, bm - 1, bd);
+      if (by >= 1900 && by <= new Date().getFullYear() && dt.getFullYear() === by && dt.getMonth() === bm - 1 && dt.getDate() === bd) birthday = birthdayRaw;
+    }
     const info = db.prepare(`
-      INSERT INTO users (phone, username, nickname, bio, password_hash, avatar_url,
+      INSERT INTO users (phone, username, nickname, first_name, last_name, birthday, bio, password_hash, avatar_url,
         region, city, latitude, longitude, is_creator, settings_json, created_at, last_seen_at)
-      VALUES (?, ?, ?, '', ?, NULL, ?, ?, ?, ?, ?, '{}', ?, ?)
-    `).run(phone, username, nickname, hashPassword(password), region, city, latitude, longitude, isCreator, ts, ts);
+      VALUES (?, ?, ?, ?, ?, ?, '', ?, NULL, ?, ?, ?, ?, ?, '{}', ?, ?)
+    `).run(phone, username, nickname, firstName, lastName, birthday, hashPassword(password),
+      region, city, latitude, longitude, isCreator, ts, ts);
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
     ensureMandatoryChats(user);
     if (isCreator) {

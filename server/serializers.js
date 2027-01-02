@@ -122,9 +122,10 @@ export function listChatsForUser(userId) {
     SELECT c.* FROM chats c
     JOIN chat_members cm ON cm.chat_id = c.id
     WHERE cm.user_id = ?
-    ORDER BY CASE WHEN c.system_key IS NOT NULL THEN 0 ELSE 1 END,
+    ORDER BY CASE WHEN EXISTS (SELECT 1 FROM favorites f WHERE f.chat_id = c.id AND f.user_id = ?) THEN 0 ELSE 1 END,
+             CASE WHEN c.system_key IS NOT NULL THEN 0 ELSE 1 END,
              COALESCE((SELECT MAX(id) FROM messages m WHERE m.chat_id = c.id), c.id) DESC
-  `).all(userId);
+  `).all(userId, userId);
   return rows.map((c) => serializeChat(c, userId));
 }
 
@@ -182,8 +183,10 @@ export function serializeGift(row, viewer = null) {
     id: row.id,
     from_user_id: row.from_user_id,
     to_user_id: row.to_user_id,
+    to_chat_id: row.to_chat_id || null,
     from: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(row.from_user_id), false, viewer),
-    to: publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(row.to_user_id), false, viewer),
+    to: row.to_user_id ? publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(row.to_user_id), false, viewer) : null,
+    to_chat: row.to_chat_id ? (() => { const c = db.prepare('SELECT id, title, username, type FROM chats WHERE id = ?').get(row.to_chat_id); return c ? { id: c.id, title: c.title, username: c.username, type: c.type } : null; })() : null,
     gift_key: row.gift_key,
     cost: row.cost,
     text: row.text,

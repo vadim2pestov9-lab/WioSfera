@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { addMember, createSystemMessage, db, ensureMandatoryChats, getChatMember, isChatAdmin, isPrivileged, now } from '../db.js';
+import { addMember, createSystemMessage, db, ensureMandatoryChats, getChatMember, isChatAdmin, isPrivileged, now, usernameTakenGlobal } from '../db.js';
 import { requireAuth } from '../auth.js';
 import { normalizeBio, normalizeTitle, normalizeUsername, toIntId, ValidationError } from '../validation.js';
 import { getChatListMembers, listChatsForUser, serializeChat, serializeMessage } from '../serializers.js';
 import { makeUploader, saveUploadedFile } from '../upload.js';
 import { sendToChat, sendToUser } from '../realtime.js';
+import { safeSettings } from '../db.js';
 import { logAction } from '../audit.js';
 
 export const chatsRouter = Router();
@@ -106,9 +107,9 @@ chatsRouter.post('/channel', (req, res, next) => {
     }
     const title = normalizeTitle(req.body.title, 'Название канала');
     const description = normalizeBio(req.body.description);
-    const username = normalizeUsername(req.body.username);
-    if (username && db.prepare('SELECT 1 FROM chats WHERE username = ?').get(username)) {
-      throw new ValidationError(`@${username} уже занят у другого чата/канала`, 409);
+    const username = normalizeUsername(req.body.username, { owner: !!req.user.is_owner });
+    if (username && usernameTakenGlobal(username)) {
+      throw new ValidationError(`@${username} уже занят профилем или каналом`, 409);
     }
     const ts = now();
     const info = db.prepare(`
@@ -122,14 +123,131 @@ chatsRouter.post('/channel', (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Переход в канал по @username из профиля пользователя
+// Поиск каналов по @username / названию (единый поиск с профилями)
+chatsRouter.get('/search', (req, res) => {
+  const raw = String(req.query.q || '').trim().replace(/^@/, '').slice(0, 64);
+  if (!raw) return res.json({ chats: [] });
+  const like = `%${raw}%`;
+  const rows = db.prepare(`
+    SELECT * FROM chats WHERE type = 'channel' AND (username LIKE ? COLLATE NOCASE OR title LIKE ? COLLATE NOCASE)
+    ORDER BY CASE WHEN username = ? COLLATE NOCASE THEN 0 ELSE 1 END, id ASC LIMIT 30
+  `).all(like, like, raw);
+  res.json({ chats: rows.map((c) => serializeChat(c, req.user.id)) });
+});
+
+// Переход в канал по @username из профиля пользователя или поиска
 chatsRouter.get('/by-channel/:username', (req, res, next) => {
   try {
     const username = normalizeUsername(req.params.username);
     const chat = db.prepare("SELECT * FROM chats WHERE type = 'channel' AND username = ?").get(username);
     if (!chat) throw new ValidationError('Канал не найден', 404);
+    if (db.prepare('SELECT 1 FROM channel_bans WHERE chat_id = ? AND user_id = ?').get(chat.id, req.user.id)) {
+      throw new ValidationError('Вы заблокированы в этом канале', 403);
+    }
     addMember(chat.id, req.user.id, 'subscriber');
     res.json({ chat: serializeChat(chat, req.user.id) });
+  } catch (err) { next(err); }
+});
+
+function mustOwnChannel(chatId, user) {
+  const chat = db.prepare('SELECT * FROM chats WHERE id = ? AND type = ?').get(chatId, 'channel');
+  if (!chat) throw new ValidationError('Канал не найден', 404);
+  const member = getChatMember(chatId, user.id);
+  if (!user.is_owner && member?.role !== 'owner') throw new ValidationError('Настройки канала доступны только владельцу', 403);
+  return chat;
+}
+
+// Статистика канала
+chatsRouter.get('/:id/stats', (req, res, next) => {
+  try {
+    const id = toIntId(req.params.id, 'id канала');
+    mustOwnChannel(id, req.user);
+    const subscribers = db.prepare("SELECT COUNT(*) AS c FROM chat_members WHERE chat_id = ? AND role = 'subscriber'").get(id).c;
+    const admins = db.prepare("SELECT COUNT(*) AS c FROM chat_members WHERE chat_id = ? AND role IN ('owner','admin')").get(id).c;
+    const posts = db.prepare('SELECT COUNT(*) AS c FROM messages WHERE chat_id = ? AND sender_id IS NOT NULL AND deleted_at IS NULL').get(id).c;
+    const reactions = db.prepare('SELECT COUNT(*) AS c FROM message_reactions mr JOIN messages m ON m.id = mr.message_id WHERE m.chat_id = ?').get(id).c;
+    const paidReactions = db.prepare('SELECT COALESCE(SUM(mr.cost), 0) AS s FROM message_reactions mr JOIN messages m ON m.id = mr.message_id WHERE m.chat_id = ?').get(id).s;
+    const bans = db.prepare('SELECT COUNT(*) AS c FROM channel_bans WHERE chat_id = ?').get(id).c;
+    res.json({ subscribers, admins, posts, reactions, paid_reactions: paidReactions, bans });
+  } catch (err) { next(err); }
+});
+
+// Недавние действия в канале
+chatsRouter.get('/:id/actions', (req, res, next) => {
+  try {
+    const id = toIntId(req.params.id, 'id канала');
+    mustOwnChannel(id, req.user);
+    const rows = db.prepare(`
+      SELECT * FROM action_logs
+      WHERE (target_type = 'chat' AND target_id = ?) OR action LIKE 'channel:%'
+      ORDER BY id DESC LIMIT 60
+    `).all(String(id));
+    res.json({ actions: rows.map((r) => ({
+      id: r.id, actor_nickname: r.actor_nickname, actor_id: r.actor_id,
+      action: r.action, details: r.details_json ? JSON.parse(r.details_json) : null, created_at: r.created_at,
+    })) });
+  } catch (err) { next(err); }
+});
+
+// Чёрный список канала
+chatsRouter.get('/:id/bans', (req, res, next) => {
+  try {
+    const id = toIntId(req.params.id, 'id канала');
+    mustOwnChannel(id, req.user);
+    const rows = db.prepare(`
+      SELECT b.*, u.nickname, u.username, u.first_name, u.last_name FROM channel_bans b
+      JOIN users u ON u.id = b.user_id WHERE b.chat_id = ? ORDER BY b.id DESC
+    `).all(id);
+    res.json({ bans: rows });
+  } catch (err) { next(err); }
+});
+
+chatsRouter.post('/:id/bans', (req, res, next) => {
+  try {
+    const id = toIntId(req.params.id, 'id канала');
+    const chat = mustOwnChannel(id, req.user);
+    const userId = toIntId(req.body.user_id, 'id пользователя');
+    const target = db.prepare('SELECT * FROM users WHERE id = ? AND is_ai = 0').get(userId);
+    if (!target) throw new ValidationError('Пользователь не найден', 404);
+    if (userId === chat.owner_id) throw new ValidationError('Владельца канала нельзя заблокировать', 403);
+    const reason = String(req.body.reason || '').trim().slice(0, 240);
+    db.prepare('INSERT OR REPLACE INTO channel_bans (chat_id, user_id, reason, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, userId, reason, now());
+    db.prepare('DELETE FROM chat_members WHERE chat_id = ? AND user_id = ?').run(id, userId);
+    sendToUser(userId, { type: 'chat:deleted', chat_id: id });
+    logAction(req.user, 'channel:ban', { req, target_type: 'chat', target_id: id, details: { user_id: userId, nickname: target.nickname, reason } });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+chatsRouter.delete('/:id/bans/:userId', (req, res, next) => {
+  try {
+    const id = toIntId(req.params.id, 'id канала');
+    mustOwnChannel(id, req.user);
+    const userId = toIntId(req.params.userId, 'id пользователя');
+    db.prepare('DELETE FROM channel_bans WHERE chat_id = ? AND user_id = ?').run(id, userId);
+    logAction(req.user, 'channel:unban', { req, target_type: 'chat', target_id: id, details: { user_id: userId } });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+// Назначение / снятие администратора канала или группы
+chatsRouter.patch('/:id/members/:userId', (req, res, next) => {
+  try {
+    const id = toIntId(req.params.id, 'id чата');
+    const userId = toIntId(req.params.userId, 'id пользователя');
+    const { chat } = mustBeMember(id, req.user);
+    requireNotSystem(chat, 'менять роли');
+    const me = getChatMember(id, req.user.id);
+    if (!req.user.is_owner && me?.role !== 'owner') throw new ValidationError('Только владелец назначает администраторов', 403);
+    const target = getChatMember(id, userId);
+    if (!target) throw new ValidationError('Участник не найден', 404);
+    if (target.role === 'owner') throw new ValidationError('Роль владельца нельзя менять', 403);
+    const role = req.body.role === 'admin' ? 'admin' : (chat.type === 'channel' ? 'subscriber' : 'member');
+    db.prepare('UPDATE chat_members SET role = ? WHERE chat_id = ? AND user_id = ?').run(role, id, userId);
+    sendToChat(id, { type: 'chat:update', chat: serializeChat(chat, req.user.id) });
+    logAction(req.user, 'channel:role', { req, target_type: 'chat', target_id: id, details: { user_id: userId, role } });
+    res.json({ ok: true, members: getChatListMembers(id) });
   } catch (err) { next(err); }
 });
 
@@ -178,9 +296,8 @@ chatsRouter.patch('/:id', (req, res, next) => {
       const raw = req.body.username;
       let username = null;
       if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
-        username = normalizeUsername(String(raw));
-        const taken = db.prepare('SELECT 1 FROM chats WHERE username = ? AND id != ?').get(username, id);
-        if (taken) throw new ValidationError(`@${username} уже занят`, 409);
+        username = normalizeUsername(String(raw), { owner: !!req.user.is_owner });
+        if (usernameTakenGlobal(username)) throw new ValidationError(`@${username} уже занят профилем или каналом`, 409);
       }
       fields.push('username = ?');
       values.push(username);
@@ -233,6 +350,12 @@ chatsRouter.post('/:id/members', (req, res, next) => {
     const target = db.prepare('SELECT * FROM users WHERE id = ? AND is_ai = 0').get(userId);
     if (!target) throw new ValidationError('Пользователь не найден', 404);
     if (getChatMember(id, userId)) throw new ValidationError('Уже участник', 409);
+    if (db.prepare('SELECT 1 FROM channel_bans WHERE chat_id = ? AND user_id = ?').get(id, userId)) {
+      throw new ValidationError('Пользователь заблокирован в этом канале', 403);
+    }
+    if (chat.type === 'channel' && safeSettings(target.settings_json).allow_invites === false && userId !== req.user.id) {
+      throw new ValidationError('Этот пользователь запретил добавлять себя в каналы и группы', 403);
+    }
 
     let role = chat.type === 'channel' ? 'subscriber' : 'member';
     if (req.body.role === 'admin' && member.role === 'owner') role = 'admin';

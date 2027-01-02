@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { db, publicUser } from '../db.js';
+import { db, publicUser, usernameTakenGlobal } from '../db.js';
 import { hashPassword, requireAuth, revokeUserSessions } from '../auth.js';
-import { toIntId, validatePassword, ValidationError } from '../validation.js';
+import { normalizeUsername, toIntId, validatePassword, ValidationError } from '../validation.js';
 import { listOutbox } from '../mailer.js';
 import { logAction, listLogs } from '../audit.js';
 import { createSession } from '../auth.js';
@@ -60,6 +60,16 @@ adminRouter.patch('/users/:id', canVerify, (req, res, next) => {
     if (!target) throw new ValidationError('Пользователь не найден', 404);
     const fields = [];
     const values = [];
+
+    if (Object.hasOwn(req.body, 'username')) {
+      const raw = req.body.username;
+      let username = null;
+      if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
+        username = normalizeUsername(String(raw), { owner: true });
+        if (usernameTakenGlobal(username, id)) throw new ValidationError(`@${username} уже занят профилем или каналом`, 409);
+      }
+      fields.push('username = ?'); values.push(username);
+    }
 
     for (const key of ['is_verified', 'can_verify', 'can_moderate', 'can_impersonate']) {
       if (Object.hasOwn(req.body, key)) {

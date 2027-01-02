@@ -1,6 +1,8 @@
 // @username: от 5 до 30 символов, только латиница a-z, цифры 0-9 и «_», первым — буква.
+// Владелец может задать любой @username в обход правил (уникальность сохраняется).
 // Уникальность (без учёта регистра) обеспечивается БД: COLLATE NOCASE + UNIQUE.
 export const USERNAME_RE = /^[a-z][a-z0-9_]{4,29}$/;
+export const SPECIAL_USERNAME = 'uwu';
 
 export class ValidationError extends Error {
   constructor(message, status = 400) {
@@ -10,14 +12,18 @@ export class ValidationError extends Error {
   }
 }
 
-export function normalizeUsername(value) {
+export function normalizeUsername(value, { owner = false } = {}) {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') throw new ValidationError('@username должен быть строкой');
   const cleaned = value.trim().replace(/^@+/, '').toLowerCase();
-  if (!USERNAME_RE.test(cleaned)) {
-    throw new ValidationError(
-      '@username: от 5 до 30 символов, только латинские буквы (a-z), цифры и «_», первым должна быть буква'
-    );
+  if (owner) {
+    if (!cleaned || /\s/.test(cleaned) || cleaned.length > 64) {
+      throw new ValidationError('@username не должен содержать пробелы и быть длиннее 64 символов');
+    }
+    return cleaned;
+  }
+  if (cleaned !== SPECIAL_USERNAME && !USERNAME_RE.test(cleaned)) {
+    throw new ValidationError('@username: от 5 до 30 символов, только латинские буквы (a-z), цифры и «_», первым должна быть буква');
   }
   return cleaned;
 }

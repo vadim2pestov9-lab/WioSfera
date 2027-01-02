@@ -176,7 +176,8 @@ CREATE TABLE IF NOT EXISTS story_views (
 CREATE TABLE IF NOT EXISTS gifts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   from_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  to_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  to_chat_id INTEGER REFERENCES chats(id) ON DELETE CASCADE,
   gift_key TEXT NOT NULL,
   cost INTEGER NOT NULL,
   text TEXT NOT NULL DEFAULT '',
@@ -254,6 +255,7 @@ CREATE TABLE IF NOT EXISTS channel_bans (
     if (!cols.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${ddl};`);
   }
   for (const [table, additions] of [
+    ['gifts', [['to_chat_id', 'INTEGER REFERENCES chats(id) ON DELETE CASCADE']]],
     ['chats', [['pinned_message_id', 'INTEGER']]],
     ['messages', [
       ['forwarded_from_name', 'TEXT'],
@@ -302,7 +304,7 @@ export function publicUser(row, self = false, viewer = null) {
   if (!row) return null;
   const s = safeSettings(row.settings_json);
   const isSelf = !!self || (!!viewer && viewer.id === row.id);
-  const showPhone = isSelf || s.show_phone !== false;
+  const showPhone = isSelf || s.show_phone === true;
   const showLastSeen = isSelf || s.show_last_seen !== false;
   const showAvatar = isSelf || s.show_avatar !== false;
   const showBirthday = isSelf || s.show_birthday !== false;
@@ -369,26 +371,9 @@ export function createSystemMessage(chatId, text, extra = {}) {
   return db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
 }
 
-// Обязательные чаты каждого аккаунта: ИИ-поддержка и Избранное (сообщения себе)
+// Единственный обязательный чат каждого аккаунта: Избранное (личные заметки)
 export function ensureMandatoryChats(user) {
   const ts = now();
-  const supportKey = `support:${user.id}`;
-  let support = db.prepare('SELECT * FROM chats WHERE system_key = ?').get(supportKey);
-  if (!support) {
-    const info = db.prepare(`
-      INSERT INTO chats (type, title, description, owner_id, system_key, created_at, updated_at)
-      VALUES ('direct', 'Поддержка WioSfera (ИИ)', 'Обязательный чат с ИИ-помощником: погода и ответы на вопросы', 0, ?, ?, ?)
-    `).run(supportKey, ts, ts);
-    support = db.prepare('SELECT * FROM chats WHERE id = ?').get(info.lastInsertRowid);
-    addMember(support.id, 0, 'owner');
-    addMember(support.id, user.id, 'member');
-    createSystemMessage(support.id,
-      `Добро пожаловать в WioSfera, ${user.nickname}! Я ИИ-поддержка 👋\nСпросите про погоду, создание каналов, групп, @username или просто напишите «помощь».`,
-      { sender_id: 0, quick_replies: ['Какая температура у меня?', 'Как создать канал?', 'Правила @username', 'Что умеешь?'] });
-  } else if (!getChatMember(support.id, user.id)) {
-    addMember(support.id, user.id, 'member');
-  }
-
   const savedKey = `saved:${user.id}`;
   let saved = db.prepare('SELECT * FROM chats WHERE system_key = ?').get(savedKey);
   if (!saved) {
@@ -401,10 +386,5 @@ export function ensureMandatoryChats(user) {
     createSystemMessage(saved.id, 'Сохраняйте сюда важные сообщения, заметки и ссылки — только вы видите этот чат.');
   }
 
-  // Официальные чаты создателя (добавляются автоматически всем аккаунтам)
-  for (const key of ['official:news', 'official:chat']) {
-    const official = db.prepare('SELECT * FROM chats WHERE system_key = ?').get(key);
-    if (official) addMember(official.id, user.id, key === 'official:news' ? 'subscriber' : 'member');
-  }
-  return { support, saved };
+  return { saved };
 }

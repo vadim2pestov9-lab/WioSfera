@@ -3,22 +3,18 @@
 
 export const GIFTS = [
   { key: 'rose', emoji: '🌹', title: 'Роза', cost: 1 },
-  { key: 'snowflake', emoji: '❄️', title: 'Снежинка', cost: 2 },
-  { key: 'candy', emoji: '🍬', title: 'Конфета', cost: 3 },
   { key: 'cake', emoji: '🎂', title: 'Торт', cost: 5 },
   { key: 'teddy', emoji: '🧸', title: 'Плюшевый мишка', cost: 10 },
-  { key: 'bouquet', emoji: '💐', title: 'Букет', cost: 25 },
-  { key: 'coffee', emoji: '☕', title: 'Кофе', cost: 40 },
-  { key: 'watch', emoji: '⌚', title: 'Часы', cost: 75 },
-  { key: 'phone', emoji: '📱', title: 'Телефон', cost: 150 },
-  { key: 'crown', emoji: '👑', title: 'Корона', cost: 300 },
+  { key: 'diamond', emoji: '💎', title: 'Алмаз', cost: 1000 },
   { key: 'rocket', emoji: '🚀', title: 'Ракета', cost: 600 },
-  { key: 'diamond', emoji: '💎', title: 'Большой алмаз', cost: 1000 },
+  { key: 'crown', emoji: '👑', title: 'Корона', cost: 300 },
+  { key: 'watch_limited', emoji: '⌚', title: 'Лимитированные часы', cost: 500, limited: true, limit: 500 },
 ];
 
 export const FREE_REACTIONS = ['👍', '❤️', '😂', '🔥', '🎉', '😮', '😢', '👏', '❄️', '✨'];
 
-// В каналах есть платные реакции за алмазы — они увеличивают «потрачено» автора
+// В каналах есть платные реакции за алмазы: алмаз навсегда остаётся на сообщении
+// и передаётся владельцу канала, отменить такую реакцию нельзя.
 export const CHANNEL_PAID_REACTIONS = [
   { emoji: '💎', cost: 1, title: 'Алмаз' },
   { emoji: '❤️‍🔥', cost: 2, title: 'Пламя' },

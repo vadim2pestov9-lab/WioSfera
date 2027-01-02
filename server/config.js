@@ -15,7 +15,7 @@ export const config = {
   // Публичный адрес сервера (необязательно; используется в подсказках при запуске)
   publicUrl: process.env.PUBLIC_URL || '',
   // Домен для SEO /canonical/ robots.txt и sitemap.xml
-  siteUrl: (process.env.SITE_URL || 'https://wiosfera.ru').replace(/\/$/, ''),
+  siteUrl: (process.env.SITE_URL || 'https://wiosfera.onrender.com').replace(/\/$/, ''),
 };
 
 export const paths = {

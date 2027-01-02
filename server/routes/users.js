@@ -1,5 +1,6 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
-import { db, publicUser, safeSettings } from '../db.js';
+import { db, publicUser, safeSettings, usernameTakenGlobal } from '../db.js';
 import { createSession, hashPassword, revokeUserSessions, requireAuth, verifyPassword } from '../auth.js';
 import { EMAIL_RE } from './auth.js';
 import { normalizeBio, normalizeNickname, normalizeUsername, toIntId, validatePassword, ValidationError } from '../validation.js';
@@ -36,6 +37,13 @@ function normalizeEmailInput(value) {
   return email;
 }
 
+function validBirthday(b) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b)) return false;
+  const [y, m, d] = b.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return y >= 1900 && y <= new Date().getFullYear() && dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
 function parseDeviceName(ua) {
   const s = String(ua || '');
   if (!s) return 'Неизвестное устройство';
@@ -69,7 +77,7 @@ usersRouter.patch('/me', (req, res, next) => {
     }
     if (Object.hasOwn(req.body, 'birthday')) {
       const b = String(req.body.birthday || '').trim().slice(0, 32);
-      if (b && !/^\d{4}-\d{2}-\d{2}$/.test(b)) throw new ValidationError('Укажите дату рождения в формате ГГГГ-ММ-ДД');
+      if (b && !validBirthday(b)) throw new ValidationError('Укажите корректную дату рождения в формате ГГГГ-ММ-ДД');
       fields.push('birthday = ?'); values.push(b || null);
     }
     if (Object.hasOwn(req.body, 'channel_username')) {
@@ -96,9 +104,8 @@ usersRouter.patch('/me', (req, res, next) => {
       const raw = req.body.username;
       let username = null;
       if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
-        username = normalizeUsername(String(raw));
-        const taken = db.prepare('SELECT id FROM users WHERE username = ? AND id != ?').get(username, req.user.id);
-        if (taken) throw new ValidationError(`@${username} уже занят — выберите другой`, 409);
+        username = normalizeUsername(String(raw), { owner: !!req.user.is_owner });
+        if (usernameTakenGlobal(username, req.user.id)) throw new ValidationError(`@${username} уже занят профилем или каналом`, 409);
       }
       fields.push('username = ?'); values.push(username);
     }
@@ -133,7 +140,7 @@ usersRouter.patch('/me', (req, res, next) => {
 usersRouter.get('/me/devices', (req, res) => {
   const rows = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC')
     .all(req.user.id, new Date().toISOString());
-  const tokenHash = require('node:crypto').createHash('sha256').update(req.token).digest('hex');
+  const tokenHash = crypto.createHash('sha256').update(req.token).digest('hex');
   res.json({ devices: rows.map((r) => ({
     id: r.token_hash.slice(0, 12),
     name: parseDeviceName(r.user_agent),
@@ -311,7 +318,7 @@ usersRouter.get('/search', (req, res) => {
     const phone = normalizePhone(raw);
     const byPhone = phone
       ? db.prepare('SELECT * FROM users WHERE phone = ? AND is_ai = 0').all(phone)
-        .filter((u) => safeSettings(u.settings_json).show_phone !== false)
+        .filter((u) => safeSettings(u.settings_json).show_phone === true)
       : [];
     rows = [...byId, ...byPhone.filter((u) => !byId.some((b) => b.id === u.id))];
   } else {
@@ -347,7 +354,7 @@ usersRouter.get('/by-id/:id', (req, res, next) => {
     const id = toIntId(req.params.id, 'ID пользователя');
     const row = db.prepare('SELECT * FROM users WHERE id = ? AND is_ai = 0').get(id);
     if (!row) throw new ValidationError('Пользователь с таким ID не найден', 404);
-    res.json({ user: userForViewer(row, req.user), phone_formatted: row.phone && safeSettings(row.settings_json).show_phone !== false ? formatPhone(row.phone) : null });
+    res.json({ user: userForViewer(row, req.user), phone_formatted: row.phone && safeSettings(row.settings_json).show_phone === true ? formatPhone(row.phone) : null });
   } catch (err) { next(err); }
 });
 
